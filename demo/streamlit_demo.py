@@ -2,7 +2,13 @@
 Presentation-only Streamlit demo for the ReAct Recovery Controller.
 
 Live component:
-    Claim -> EvidenceRetriever -> Local evidence corpus -> Ranked evidence
+    Claim
+    -> EvidenceRetriever
+    -> Local evidence corpus
+    -> Ranked semantic evidence
+
+Historical component:
+    Documented keyword-overlap results from an earlier project run
 
 Saved experimental component:
     Standard ReAct
@@ -11,7 +17,7 @@ Saved experimental component:
 
 Run from the repository root:
 
-    streamlit run .\demo\streamlit_demo.py
+    streamlit run ./demo/streamlit_demo.py
 """
 
 import json
@@ -30,7 +36,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-
 
 from src.retrieval.evidence_retriever import EvidenceRetriever
 
@@ -63,13 +68,6 @@ REFORMULATION_RESULTS_FILE = (
     / "enforced_reformulation_results.json"
 )
 
-DIAGNOSTIC_FILE = (
-    REPO_ROOT
-    / "results"
-    / "metrics"
-    / "diagnostic_comparison.json"
-)
-
 FAILURE_ANALYSIS_FILE = (
     REPO_ROOT
     / "results"
@@ -79,7 +77,7 @@ FAILURE_ANALYSIS_FILE = (
 
 
 # =========================================================
-# Streamlit page configuration
+# Page configuration
 # =========================================================
 
 st.set_page_config(
@@ -100,19 +98,18 @@ st.markdown(
         .block-container {
             padding-top: 1.4rem;
             padding-bottom: 2rem;
-            max-width: 1350px;
+            max-width: 1400px;
         }
 
         .demo-header {
             padding: 1.2rem 1.4rem;
             border-radius: 14px;
-            background:
-                linear-gradient(
-                    120deg,
-                    #072536 0%,
-                    #0b4253 55%,
-                    #087f7a 100%
-                );
+            background: linear-gradient(
+                120deg,
+                #072536 0%,
+                #0b4253 55%,
+                #087f7a 100%
+            );
             color: white;
             margin-bottom: 1rem;
         }
@@ -129,20 +126,13 @@ st.markdown(
             margin-bottom: 0;
         }
 
-        .case-box {
-            padding: 1rem 1.1rem;
-            border-radius: 12px;
-            border: 1px solid #2c6672;
-            background-color: #0c2532;
-            margin-bottom: 1rem;
-        }
-
         .finding-box {
             padding: 1rem 1.1rem;
             border-left: 5px solid #16c4b8;
             border-radius: 8px;
             background-color: #102d39;
             margin-top: 1rem;
+            margin-bottom: 1rem;
         }
 
         .warning-box {
@@ -151,6 +141,16 @@ st.markdown(
             border-radius: 8px;
             background-color: #322819;
             margin-top: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .historical-box {
+            padding: 1rem 1.1rem;
+            border-left: 5px solid #dd5d5d;
+            border-radius: 8px;
+            background-color: #351f23;
+            margin-top: 0.6rem;
+            margin-bottom: 1rem;
         }
 
         div[data-testid="stMetric"] {
@@ -175,35 +175,23 @@ st.markdown(
 # =========================================================
 
 def load_json(path: Path):
-    """
-    Load JSON data.
-
-    Returns an empty list or dictionary if the file
-    does not exist.
-    """
+    """Load a JSON file and return None if it does not exist."""
 
     if not path.exists():
         return None
 
-    with path.open(
-        "r",
-        encoding="utf-8"
-    ) as file:
+    with path.open("r", encoding="utf-8") as file:
         return json.load(file)
 
 
 def normalize_text(value):
-    """
-    Normalize text for exact claim matching.
-    """
+    """Normalize claim text for reliable matching."""
 
-    return str(value).strip().lower()
+    return " ".join(str(value).strip().lower().split())
 
 
 def find_record(records, claim):
-    """
-    Find the saved experimental record matching a claim.
-    """
+    """Find a saved experimental record matching a claim."""
 
     if not records:
         return None
@@ -211,85 +199,43 @@ def find_record(records, claim):
     normalized_claim = normalize_text(claim)
 
     for record in records:
-        record_claim = normalize_text(
-            record.get("claim", "")
-        )
-
-        if record_claim == normalized_claim:
+        if normalize_text(record.get("claim", "")) == normalized_claim:
             return record
 
     return None
 
 
-def show_condition_card(
-    condition_name,
-    record,
-):
-    """
-    Display one condition's saved result.
-    """
+def show_condition_card(condition_name, record):
+    """Display one saved experimental outcome."""
 
-    st.markdown(
-        f"### {condition_name}"
-    )
+    st.markdown(f"### {condition_name}")
 
     if record is None:
-        st.warning(
-            "No saved result is available "
-            "for this claim."
-        )
+        st.warning("No saved result is available for this claim.")
         return
 
-    prediction = record.get(
-        "prediction",
-        "Unavailable"
-    )
+    prediction = record.get("prediction", "Unavailable")
+    correct = bool(record.get("correct", False))
 
-    correct = bool(
-        record.get("correct", False)
-    )
-
-    st.write(
-        f"**Prediction:** `{prediction}`"
-    )
+    st.write(f"**Prediction:** `{prediction}`")
 
     if correct:
         st.success("Correct")
     else:
         st.error("Incorrect")
 
-    controller_action = record.get(
-        "controller_action"
-    )
-
+    controller_action = record.get("controller_action")
     if controller_action:
-        st.write(
-            "**Controller action:** "
-            f"`{controller_action}`"
-        )
+        st.write(f"**Controller action:** `{controller_action}`")
 
-    reformulated_query = record.get(
-        "reformulated_query"
-    )
-
+    reformulated_query = record.get("reformulated_query")
     if reformulated_query:
-        st.write(
-            "**Reformulated query:**"
-        )
+        st.write("**Reformulated query:**")
+        st.code(reformulated_query, language=None)
 
-        st.code(
-            reformulated_query,
-            language=None,
-        )
-
-    top_page = record.get(
-        "top_page"
-    )
-
+    top_page = record.get("top_page")
     if top_page:
-        st.caption(
-            f"Saved top page: {top_page}"
-        )
+        st.caption(f"Saved top page: {top_page}")
 
 
 def show_demo_interpretation(
@@ -298,13 +244,9 @@ def show_demo_interpretation(
     detection_record,
     reformulation_record,
 ):
-    """
-    Display the prepared interpretation for the selected case.
-    """
+    """Display the prepared interpretation for the selected case."""
 
-    if selected_name.startswith(
-        "Primary demo"
-    ):
+    if selected_name.startswith("Primary demo"):
         st.markdown(
             """
             <div class="warning-box">
@@ -318,29 +260,15 @@ def show_demo_interpretation(
             unsafe_allow_html=True,
         )
 
-    elif selected_name.startswith(
-        "Detection improvement"
-    ):
-        standard_correct = (
-            standard_record
-            and standard_record.get(
-                "correct",
-                False
-            )
+    elif selected_name.startswith("Detection improvement"):
+        standard_correct = bool(
+            standard_record and standard_record.get("correct", False)
+        )
+        detection_correct = bool(
+            detection_record and detection_record.get("correct", False)
         )
 
-        detection_correct = (
-            detection_record
-            and detection_record.get(
-                "correct",
-                False
-            )
-        )
-
-        if (
-            not standard_correct
-            and detection_correct
-        ):
+        if not standard_correct and detection_correct:
             st.markdown(
                 """
                 <div class="finding-box">
@@ -353,9 +281,7 @@ def show_demo_interpretation(
                 unsafe_allow_html=True,
             )
 
-    elif selected_name.startswith(
-        "Clear successful"
-    ):
+    elif selected_name.startswith("Clear successful"):
         st.markdown(
             """
             <div class="finding-box">
@@ -369,9 +295,7 @@ def show_demo_interpretation(
 
     if (
         reformulation_record
-        and reformulation_record.get(
-            "controller_action"
-        ) == "REFORMULATE"
+        and reformulation_record.get("controller_action") == "REFORMULATE"
     ):
         st.caption(
             "The enforced condition generated and used "
@@ -383,25 +307,10 @@ def show_demo_interpretation(
 # Load project data
 # =========================================================
 
-pilot_data = load_json(
-    PILOT_FILE
-) or []
-
-standard_results = load_json(
-    STANDARD_RESULTS_FILE
-) or []
-
-detection_results = load_json(
-    DETECTION_RESULTS_FILE
-) or []
-
-reformulation_results = load_json(
-    REFORMULATION_RESULTS_FILE
-) or []
-
-diagnostic_results = load_json(
-    DIAGNOSTIC_FILE
-) or {}
+pilot_data = load_json(PILOT_FILE) or []
+standard_results = load_json(STANDARD_RESULTS_FILE) or []
+detection_results = load_json(DETECTION_RESULTS_FILE) or []
+reformulation_results = load_json(REFORMULATION_RESULTS_FILE) or []
 
 
 # =========================================================
@@ -410,16 +319,62 @@ diagnostic_results = load_json(
 
 @st.cache_resource(
     show_spinner=(
-        "Loading the semantic retriever "
-        "and encoding the evidence corpus..."
+        "Loading the semantic retriever and encoding "
+        "the evidence corpus..."
     )
 )
 def load_retriever():
-    """
-    Load the actual project EvidenceRetriever once.
-    """
+    """Load the real project EvidenceRetriever once."""
 
     return EvidenceRetriever()
+
+
+# =========================================================
+# Historical keyword-overlap result
+# =========================================================
+
+HISTORICAL_KEYWORD_RESULTS = {
+    normalize_text(
+        "A River Runs Through It has been nominated for an Oscar."
+    ): [
+        {
+            "page_title": "Guns N' Roses",
+            
+        },
+        {
+            "page_title": "Melilla",
+            
+        },
+        {
+            "page_title": "Ted Cruz",
+            
+        },
+    ]
+}
+
+
+# =========================================================
+# Prepared demonstration cases
+# =========================================================
+
+DEMO_CASES = {
+    (
+        "Primary demo - retrieval improvement "
+        "and evidence-depth limitation"
+    ): (
+        "A River Runs Through It has been "
+        "nominated for an Oscar."
+    ),
+    "Detection improvement - Hair musical": (
+        "After its revival in 2009 Hair (musical) won a Tony."
+    ),
+    "Detection improvement - See.SZA.Run": (
+        "See.SZA.Run is influenced by Jay-Z and Lil Kim."
+    ),
+    "Clear successful verification - Libya": (
+        "Libya is a country outside of Africa."
+    ),
+}
 
 
 # =========================================================
@@ -431,8 +386,8 @@ st.markdown(
     <div class="demo-header">
         <h1>ReAct Recovery Controller</h1>
         <p>
-            Live semantic retrieval with saved outcomes from
-            Standard ReAct, Detection Only, and Enforced Reformulation
+            Historical keyword retrieval versus live semantic retrieval,
+            with saved outcomes from three controlled experiments
         </p>
     </div>
     """,
@@ -441,48 +396,15 @@ st.markdown(
 
 
 # =========================================================
-# Prepared demonstration cases
+# Demo controls
 # =========================================================
-
-DEMO_CASES = {
-    (
-        "Primary demo — correct page, "
-        "insufficient evidence"
-    ): (
-        "A River Runs Through It has been "
-        "nominated for an Oscar."
-    ),
-
-    (
-        "Detection improvement — Hair musical"
-    ): (
-        "After its revival in 2009 "
-        "Hair (musical) won a Tony."
-    ),
-
-    (
-        "Detection improvement — See.SZA.Run"
-    ): (
-        "See.SZA.Run is influenced by "
-        "Jay-Z and Lil Kim."
-    ),
-
-    (
-        "Clear successful verification — Libya"
-    ): (
-        "Libya is a country outside of Africa."
-    ),
-}
-
 
 selected_name = st.selectbox(
     "Prepared demonstration case",
     options=list(DEMO_CASES.keys()),
 )
 
-default_claim = DEMO_CASES[
-    selected_name
-]
+default_claim = DEMO_CASES[selected_name]
 
 claim = st.text_area(
     "FEVER claim",
@@ -490,9 +412,7 @@ claim = st.text_area(
     height=85,
 )
 
-control_col1, control_col2 = st.columns(
-    [3, 1]
-)
+control_col1, control_col2 = st.columns([3, 1])
 
 with control_col1:
     run_demo = st.button(
@@ -510,14 +430,11 @@ with control_col2:
 
 
 # =========================================================
-# Results summary always visible
+# Completed experiment summary
 # =========================================================
 
 st.markdown("---")
-
-st.subheader(
-    "Completed Experiment Summary"
-)
+st.subheader("Completed Experiment Summary")
 
 metric1, metric2, metric3 = st.columns(3)
 
@@ -553,9 +470,7 @@ with metric3:
 if run_demo:
 
     if not claim.strip():
-        st.error(
-            "Enter a claim before running the demo."
-        )
+        st.error("Enter a claim before running the demo.")
         st.stop()
 
     try:
@@ -571,126 +486,185 @@ if run_demo:
             )
 
     except Exception as error:
-        st.error(
-            "The semantic retriever could not run."
-        )
-
+        st.error("The semantic retriever could not run.")
         st.exception(error)
         st.stop()
 
     st.markdown("---")
+    st.subheader("1. Retrieval Comparison")
 
-    st.subheader(
-        "1. Live Semantic Retrieval"
-    )
-
-    st.success(
-        "The claim was searched using the project's "
-        "actual EvidenceRetriever."
-    )
-
-    pilot_record = find_record(
-        pilot_data,
-        claim,
-    )
+    pilot_record = find_record(pilot_data, claim)
 
     info_col1, info_col2 = st.columns(2)
 
     with info_col1:
         if pilot_record:
-            st.write(
-                "**FEVER ID:**",
-                pilot_record.get("fever_id"),
-            )
+            st.write("**FEVER ID:**", pilot_record.get("fever_id"))
         else:
-            st.write(
-                "**FEVER ID:** Custom claim"
-            )
+            st.write("**FEVER ID:** Custom claim")
 
     with info_col2:
         if pilot_record:
-            st.write(
-                "**Gold label:**",
-                pilot_record.get(
-                    "gold_label"
-                ),
-            )
+            st.write("**Gold label:**", pilot_record.get("gold_label"))
         else:
-            st.write(
-                "**Gold label:** Unavailable"
+            st.write("**Gold label:** Unavailable")
+
+    historical_results = HISTORICAL_KEYWORD_RESULTS.get(
+        normalize_text(claim)
+    )
+
+    if historical_results:
+
+        before_column, after_column = st.columns(2)
+
+        with before_column:
+            st.markdown("### Before: Keyword Overlap")
+            st.caption(
+                "Documented output from an earlier project run. "
+                "Historical ranking scores were not recorded."
             )
 
-    if not retrieved:
-        st.warning(
-            "The retriever returned no evidence."
+            for index, result in enumerate(
+                historical_results,
+                start=1,
+            ):
+                st.error(
+                    f"{index}. {result['page_title']} "
+                    )
+
+            st.markdown(
+                """
+                <div class="historical-box">
+                    <strong>Observed problem:</strong>
+                    the original retriever selected unrelated pages,
+                    so the model did not receive useful evidence about
+                    the film.
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        with after_column:
+            st.markdown("### After: Semantic Retrieval")
+            st.caption(
+                "Running live against the current "
+                "22-page project evidence corpus."
+            )
+
+            if retrieved:
+                for index, result in enumerate(
+                    retrieved,
+                    start=1,
+                ):
+                    page_title = result.get(
+                        "page_title",
+                        "Unknown page",
+                    )
+                    score = float(result.get("score", 0.0))
+                    result_text = (
+                        f"{index}. {page_title} "
+                        f"- similarity {score:.4f}"
+                    )
+
+                    if index == 1:
+                        st.success(result_text)
+                    else:
+                        st.info(result_text)
+            else:
+                st.warning("No semantic evidence was retrieved.")
+
+        st.markdown(
+            """
+            <div class="finding-box">
+                <strong>Retrieval improvement:</strong>
+                semantic retrieval moved the correct movie page to
+                rank 1, replacing three unrelated keyword-overlap
+                results.
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
 
-    for index, result in enumerate(
-        retrieved,
-        start=1,
-    ):
+        st.caption(
+            "Important context: the historical keyword-overlap "
+            "result occurred before the missing movie page was "
+            "added to the local corpus. The final system includes "
+            "both a completed 22-page corpus and semantic retrieval."
+        )
+
+    else:
+        st.success(
+            "The claim was searched using the project's "
+            "actual semantic EvidenceRetriever."
+        )
+        st.markdown("### Live Semantic Rankings")
+
+        if retrieved:
+            for index, result in enumerate(retrieved, start=1):
+                page_title = result.get(
+                    "page_title",
+                    "Unknown page",
+                )
+                score = float(result.get("score", 0.0))
+                result_text = (
+                    f"{index}. {page_title} "
+                    f"- similarity {score:.4f}"
+                )
+
+                if index == 1:
+                    st.success(result_text)
+                else:
+                    st.info(result_text)
+        else:
+            st.warning("No semantic evidence was retrieved.")
+
+    # -----------------------------------------------------
+    # Live evidence summaries
+    # -----------------------------------------------------
+
+    st.markdown("### Live Evidence Summaries")
+
+    if not retrieved:
+        st.warning("The retriever returned no evidence.")
+
+    for index, result in enumerate(retrieved, start=1):
         page_title = result.get(
             "page_title",
             "Unknown page",
         )
-
-        score = float(
-            result.get("score", 0.0)
-        )
-
+        score = float(result.get("score", 0.0))
         summary = result.get(
             "summary",
             "No evidence summary available.",
         )
 
         with st.expander(
-            (
-                f"{index}. {page_title} "
-                f"— similarity score {score:.4f}"
-            ),
+            f"{index}. {page_title} - similarity score {score:.4f}",
             expanded=(index == 1),
         ):
             st.write(summary)
 
-    st.subheader(
-        "2. Saved Experimental Outcomes"
-    )
+    # -----------------------------------------------------
+    # Saved experiment outcomes
+    # -----------------------------------------------------
 
+    st.subheader("2. Saved Experimental Outcomes")
     st.caption(
         "These outcomes were produced by the completed "
         "30-claim experiments using Phi-3 Mini."
     )
 
-    standard_record = find_record(
-        standard_results,
-        claim,
-    )
+    standard_record = find_record(standard_results, claim)
+    detection_record = find_record(detection_results, claim)
+    reformulation_record = find_record(reformulation_results, claim)
 
-    detection_record = find_record(
-        detection_results,
-        claim,
-    )
-
-    reformulation_record = find_record(
-        reformulation_results,
-        claim,
-    )
-
-    condition_col1, condition_col2, condition_col3 = (
-        st.columns(3)
-    )
+    condition_col1, condition_col2, condition_col3 = st.columns(3)
 
     with condition_col1:
-        show_condition_card(
-            "Standard ReAct",
-            standard_record,
-        )
+        show_condition_card("Standard ReAct", standard_record)
 
     with condition_col2:
-        show_condition_card(
-            "Detection Only",
-            detection_record,
-        )
+        show_condition_card("Detection Only", detection_record)
 
     with condition_col3:
         show_condition_card(
@@ -698,9 +672,11 @@ if run_demo:
             reformulation_record,
         )
 
-    st.subheader(
-        "3. Interpretation"
-    )
+    # -----------------------------------------------------
+    # Interpretation
+    # -----------------------------------------------------
+
+    st.subheader("3. Interpretation")
 
     show_demo_interpretation(
         selected_name,
@@ -727,17 +703,11 @@ with st.expander(
                 "Evidence-Depth Failure",
                 "Reasoning Failure",
             ],
-            "Count": [
-                4,
-                4,
-                3,
-            ],
+            "Count": [4, 4, 3],
         }
     )
 
-    failure_col1, failure_col2 = (
-        st.columns([1, 1.4])
-    )
+    failure_col1, failure_col2 = st.columns([1, 1.4])
 
     with failure_col1:
         st.dataframe(
@@ -748,9 +718,7 @@ with st.expander(
 
     with failure_col2:
         st.bar_chart(
-            failures.set_index(
-                "Failure Type"
-            ),
+            failures.set_index("Failure Type"),
             y="Count",
         )
 
@@ -768,7 +736,9 @@ with st.expander(
 st.markdown("---")
 
 st.caption(
-    "Live retrieval uses the actual project corpus and "
-    "EvidenceRetriever. Model outcomes are loaded from "
-    "the saved, completed experimental runs."
+    "The semantic retrieval is executed live using the "
+    "actual project EvidenceRetriever and local corpus. "
+    "The original keyword-overlap rankings are documented "
+    "from an earlier project run. Phi-3 outcomes are loaded "
+    "from the completed experimental result files."
 )
